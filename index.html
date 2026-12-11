@@ -32,6 +32,8 @@
   <label><input type="checkbox" id="walls" checked autocomplete="off"> 벽 보기 (칠판·벽 윗부분 회색 띠 포함)</label>
   <label><input type="checkbox" id="pivot" checked autocomplete="off"> 회전 기준점 표시</label>
   <label><input type="checkbox" id="hq" checked autocomplete="off"> 고화질 (그림자·음영·안티앨리어싱)</label>
+  <label><input type="checkbox" id="bgm" checked autocomplete="off"> 배경음악 (반복 재생)</label>
+  <audio id="bgmAudio" src="./audio/bgm.m4a" loop preload="auto"></audio>
   <div id="hint">왼쪽 드래그: 회전 · 오른쪽 드래그/Shift+드래그: 이동 · 휠: 확대/축소<br>키보드: W A S D 이동, Q E 상하 · ← → 이전/다음 버전</div>
 </div>
 <script type="module">
@@ -208,6 +210,16 @@ document.querySelectorAll('#ui button').forEach(b=>b.onclick=()=>setView(b.datas
 document.getElementById('walls').onchange=e=>{walls.forEach(o=>o.visible=e.target.checked);dirty=true;};
 document.getElementById('pivot').onchange=e=>{showPivot=e.target.checked;dirty=true;};
 document.getElementById('hq').onchange=e=>{hq=e.target.checked;sun.castShadow=hq;dirty=true;};
+
+// --- 배경음악: 반복 재생. 브라우저 자동재생 차단 때문에 첫 클릭/키 입력 때 시작한다 ---
+const bgmEl=document.getElementById('bgmAudio'), bgmChk=document.getElementById('bgm');
+bgmEl.loop=true; bgmEl.volume=0.5;
+function startBgm(){ if(bgmChk.checked) bgmEl.play().catch(()=>{}); }
+bgmEl.play().catch(()=>{});   // 허용되는 환경이면 바로 재생
+for(const ev of ['pointerdown','keydown','touchstart']) addEventListener(ev,function once(){
+  startBgm(); if(!bgmEl.paused){for(const e2 of ['pointerdown','keydown','touchstart']) removeEventListener(e2,once);}
+},{passive:true});
+bgmChk.onchange=()=>{ bgmChk.checked ? bgmEl.play().catch(()=>{}) : bgmEl.pause(); };
 
 window.__dbg={camera,controls,sao,sun,renderer,scene,mark:()=>dirty=true};
 const keys={};
