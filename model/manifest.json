@@ -1,58 +1,6 @@
 [
  {
-  "id": "lab-v0-room",
-  "label": "v0-room"
- },
- {
   "id": "lab-v1",
   "label": "v1"
- },
- {
-  "id": "lab-v2",
-  "label": "v2"
- },
- {
-  "id": "lab-v3",
-  "label": "v3"
- },
- {
-  "id": "lab-v4",
-  "label": "v4"
- },
- {
-  "id": "lab-v5",
-  "label": "v5"
- },
- {
-  "id": "lab-v6",
-  "label": "v6"
- },
- {
-  "id": "lab-v7",
-  "label": "v7"
- },
- {
-  "id": "lab-v8-7seats",
-  "label": "v8-7seats"
- },
- {
-  "id": "lab-v9",
-  "label": "v9"
- },
- {
-  "id": "lab-v10-412-minyu-jinmyeong",
-  "label": "v10-412-minyu-jinmyeong"
- },
- {
-  "id": "lab-v11-412-standing",
-  "label": "v11-412-standing"
- },
- {
-  "id": "lab-v12",
-  "label": "v12"
- },
- {
-  "id": "lab-v13",
-  "label": "v13"
  }
 ]
