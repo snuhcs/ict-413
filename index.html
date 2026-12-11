@@ -85,47 +85,29 @@ composer.addPass(new OutputPass());
 let hq=true, dirty=true;
 sun.castShadow=true;
 
-// --- 회전 기준점 표시: OrbitControls.target (회전·확대/축소의 중심) ---
-// 은은한 발광 점 + 바닥 링 + 점선. 조작 중에는 선명하게, 가만히 두면 흐려진다.
-const ACC='76,141,255';
-function tex(draw){const c=document.createElement('canvas');c.width=c.height=128;draw(c.getContext('2d'),128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
-const glowTex=tex((g,n)=>{
-  const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
-  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(0.16,'rgba(255,255,255,1)');
-  r.addColorStop(0.2,`rgba(${ACC},0.95)`);r.addColorStop(0.34,`rgba(${ACC},0.35)`);r.addColorStop(1,`rgba(${ACC},0)`);
-  g.fillStyle=r;g.fillRect(0,0,n,n);
-});
-const ringTex=tex((g,n)=>{
-  const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
-  r.addColorStop(0,`rgba(${ACC},0.28)`);r.addColorStop(0.7,`rgba(${ACC},0.10)`);r.addColorStop(1,`rgba(${ACC},0)`);
-  g.fillStyle=r;g.beginPath();g.arc(n/2,n/2,n/2,0,7);g.fill();
-  g.strokeStyle=`rgba(${ACC},0.95)`;g.lineWidth=3;g.beginPath();g.arc(n/2,n/2,n*0.36,0,7);g.stroke();
-  g.strokeStyle='rgba(255,255,255,0.9)';g.lineWidth=1.5;g.beginPath();g.arc(n/2,n/2,n*0.36,0,7);g.stroke();
-});
-const base={transparent:true,depthTest:false,depthWrite:false,toneMapped:false};
-const pDot=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,...base}));
-const pFloor=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:ringTex,...base}));
-pFloor.rotation.x=-Math.PI/2;
-const pLineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,1,0)]);
-const pLine=new THREE.Line(pLineGeo,new THREE.LineDashedMaterial({color:0x4c8dff,dashSize:5,gapSize:4,...base}));
-for(const o of [pDot,pFloor,pLine]){o.renderOrder=999;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;scene.add(o);}
-let showPivot=true, pAct=1, pTarget=1, pIdleT=0;
-const bump=()=>{pTarget=1;pIdleT=performance.now();};
-controls.addEventListener('start',bump); controls.addEventListener('change',bump);
-function updatePivot(){
-  if(pTarget===1 && performance.now()-pIdleT>1200) pTarget=0.5;   // 조작 후 1.2초 지나면 흐려짐
-  if(Math.abs(pAct-pTarget)>0.01){pAct+=(pTarget-pAct)*0.12;dirty=true;} else pAct=pTarget;
-  const t=controls.target, d=camera.position.distanceTo(t), k=Math.max(d*0.075,8);
-  pDot.visible=pLine.visible=pFloor.visible=showPivot;
-  pDot.position.copy(t); pDot.scale.setScalar(k);
-  pFloor.position.set(t.x,0.6,t.z); pFloor.scale.setScalar(k*2.2);
-  pDot.material.opacity=0.7+0.3*pAct;
-  pFloor.material.opacity=0.6+0.4*pAct;
-  pLine.material.opacity=0.3+0.4*pAct;
-  pLine.material.dashSize=k*0.12; pLine.material.gapSize=k*0.09;
-  const a=pLineGeo.attributes.position; a.setXYZ(0,t.x,0.6,t.z); a.setXYZ(1,t.x,t.y,t.z); a.needsUpdate=true;
-  pLine.computeLineDistances();
-}
+// --- 회전 기준점 표시: OrbitControls.target — Blender 3D 커서 스타일 (빨강/흰 점선 원 + 십자) ---
+const cursorTex=(()=>{
+  const n=128,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');
+  const m=n/2, R=26;
+  const strokeBoth=(path,lw)=>{
+    g.lineWidth=lw;g.lineCap='butt';
+    g.setLineDash([]);g.strokeStyle='#e8231b';path();g.stroke();
+    g.setLineDash([lw*1.6,lw*1.6]);g.strokeStyle='#fff';path();g.stroke();
+  };
+  // 바깥 검은 테두리로 밝은 배경에서도 보이게
+  g.lineWidth=11;g.setLineDash([]);g.strokeStyle='rgba(0,0,0,.35)';
+  g.beginPath();g.arc(m,m,R,0,7);g.stroke();
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){g.beginPath();g.moveTo(m+dx*(R-8),m+dy*(R-8));g.lineTo(m+dx*(R+30),m+dy*(R+30));g.stroke();}
+  strokeBoth(()=>{g.beginPath();g.arc(m,m,R,0,7);},7);
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])
+    strokeBoth(()=>{g.beginPath();g.moveTo(m+dx*(R-8),m+dy*(R-8));g.lineTo(m+dx*(R+30),m+dy*(R+30));},7);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+})();
+const pDot=new THREE.Sprite(new THREE.SpriteMaterial({map:cursorTex,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,sizeAttenuation:false}));
+pDot.scale.setScalar(0.07); pDot.renderOrder=999; pDot.frustumCulled=false;
+scene.add(pDot);
+let showPivot=true;
+function updatePivot(){ pDot.visible=showPivot; pDot.position.copy(controls.target); }
 
 const C={x:330,z:500};
 const views={
