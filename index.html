@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>연구실 3D 뷰어</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+  #c{display:block;width:100%;height:100%}
+  #ui{position:fixed;top:12px;left:12px;background:rgba(255,255,255,.92);padding:10px 12px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:13px;line-height:1.5;max-width:260px}
+  #ui button{margin:2px 2px 2px 0;padding:4px 9px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;font-size:12px}
+  #ui button:hover{background:#eef3ff}
+  #ui label{display:block;margin-top:4px;cursor:pointer}
+  #hint{color:#666;font-size:11px;margin-top:6px}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(223,230,238,.7);font-size:18px;color:#444}
+</style>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading" style="display:flex">모델 불러오는 중…</div>
+<div id="ui">
+  <b>연구실 3D</b>
+  <div style="margin:4px 0 6px"><button id="prev" title="이전 버전 (←)">◀</button>
+  <select id="ver" style="font-size:12px;padding:3px;max-width:170px"></select>
+  <button id="next" title="다음 버전 (→)">▶</button></div>
+  <button data-v="iso">대각선</button><button data-v="top">위에서</button>
+  <button data-v="door">문 쪽에서</button><button data-v="window">창가에서</button>
+  <button data-v="eye">눈높이</button>
+  <label><input type="checkbox" id="walls" checked autocomplete="off"> 벽 보기 (칠판·벽 윗부분 회색 띠 포함)</label>
+  <label><input type="checkbox" id="hq" checked autocomplete="off"> 고화질 (그림자·음영·안티앨리어싱)</label>
+  <div id="hint">왼쪽 드래그: 회전 · 오른쪽 드래그/Shift+드래그: 이동 · 휠: 확대/축소<br>키보드: W A S D 이동, Q E 상하 · ← → 이전/다음 버전</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {SAOPass} from 'three/addons/postprocessing/SAOPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.0;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const MAXANISO=renderer.capabilities.getMaxAnisotropy();
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdfe6ee);
+const camera=new THREE.PerspectiveCamera(55,1,5,6000);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true; controls.maxPolarAngle=Math.PI*0.499+0.05;
+controls.screenSpacePanning=true;
+
+// --- 조명: 환경광(IBL) + 그림자 지는 태양광 ---
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture;
+const ENV_INT=0.4;
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a9a9a,0.3));
+const sun=new THREE.DirectionalLight(0xfff4e5,3.2);
+sun.position.set(-250,900,-150); sun.target.position.set(330,0,500);
+sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096);
+Object.assign(sun.shadow.camera,{left:-650,right:650,top:650,bottom:-650,near:50,far:2500});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=1.2; sun.shadow.radius=4;
+scene.add(sun,sun.target);
+const sun2=new THREE.DirectionalLight(0xdfe9ff,0.35); sun2.position.set(900,500,1200); scene.add(sun2);
+
+// --- 후처리: MSAA + 모서리/접촉 음영(AO) + 톤매핑 ---
+const rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+const composer=new EffectComposer(renderer,rt);
+composer.addPass(new RenderPass(scene,camera));
+const sao=new SAOPass(scene,camera);
+Object.assign(sao.params,{saoBias:0.5,saoIntensity:0.03,saoScale:100,saoKernelRadius:40,saoBlur:true,saoBlurRadius:6,saoBlurStdDev:4,saoBlurDepthCutoff:0.01});
+composer.addPass(sao);
+composer.addPass(new OutputPass());
+let hq=true, dirty=true;
+sun.castShadow=true;
+
+const C={x:330,z:500};
+const views={
+  iso:   {p:[-350,1150,-300],t:[330,0,500]},
+  top:   {p:[330,1500,520],t:[330,0,521]},
+  door:  {p:[600,165,980],t:[300,100,300]},
+  window:{p:[330,170,40],t:[330,90,800]},
+  eye:   {p:[330,165,800],t:[330,100,200]},
+};
+function setView(n){const v=views[n];camera.position.set(...v.p);controls.target.set(...v.t);controls.update();dirty=true;}
+
+let walls=[],ceilings=[],current=null,currentId=null,loadSeq=0,versions=[];
+
+function disposeObj(obj){
+  scene.remove(obj);
+  obj.traverse(o=>{ if(o.isMesh){ o.geometry.dispose(); (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose()); } });
+}
+
+// tags.json 의 상자 안에 완전히 들어가는 메시를 "벽 그룹"에 넣는다 (칠판, 벽 윗부분 회색 띠)
+function inTaggedBox(bb,boxes){
+  const T=2, cx=(bb.min.x+bb.max.x)/2, cz=(bb.min.z+bb.max.z)/2;
+  return boxes.some(t=>{
+    const c=Math.cos(t.angle), sn=Math.sin(t.angle);
+    // 메시 bbox 네 모서리를 가구 로컬 좌표로 옮겨 모두 상자 안인지 확인
+    for(const x of [bb.min.x,bb.max.x]) for(const z of [bb.min.z,bb.max.z]){
+      const dx=x-t.x, dz=z-t.z, lx=dx*c+dz*sn, lz=-dx*sn+dz*c;
+      if(Math.abs(lx)>t.w/2+T || Math.abs(lz)>t.d/2+T) return false;
+    }
+    return bb.min.y>=t.elev-T && bb.max.y<=t.elev+t.h+T;
+  });
+}
+
+function loadVersion(id,keepView){
+  const seq=++loadSeq, base='./model/'+id+'/';
+  const ld=document.getElementById('loading'); ld.style.display='flex'; ld.textContent='불러오는 중… '+id;
+  const mtlLoader=new MTLLoader(); mtlLoader.setPath(base);
+  const tagsP=fetch(base+'tags.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+  mtlLoader.load('export.mtl',mtl=>{
+    mtl.preload();
+    // Phong -> PBR 재질로 교체 (반사/거칠기 반영)
+    const pbr={};
+    for(const k in mtl.materials){
+      const m=mtl.materials[k]; const glass=m.opacity<0.9;
+      const ks=m.specular?Math.max(m.specular.r,m.specular.g,m.specular.b):0;
+      pbr[k]=new THREE.MeshStandardMaterial({
+        name:m.name,color:m.color,side:THREE.DoubleSide,
+        transparent:glass||m.transparent,opacity:m.opacity,depthWrite:!glass,
+        roughness:glass?0.08:Math.max(0.35,0.88-ks*1.1),metalness:0,
+        envMapIntensity:ENV_INT});
+      pbr[k].userData.glass=glass;
+    }
+    mtl.materials=pbr;
+    const loader=new OBJLoader(); loader.setMaterials(mtl); loader.setPath(base);
+    loader.load('export.obj',async obj=>{
+      const tags=await tagsP; const wallBoxes=tags.wall||[];
+      if(seq!==loadSeq){disposeObj(obj);return;}   // 그 사이 다른 버전을 골랐으면 버림
+      if(current) disposeObj(current);
+      walls=[];ceilings=[];
+      obj.traverse(o=>{
+        if(!o.isMesh) return;
+        const arr=Array.isArray(o.material)?o.material:[o.material];
+        const glass=arr.some(x=>x.userData&&x.userData.glass);
+        o.castShadow=!glass; o.receiveShadow=true;
+        arr.forEach(x=>{ if(x.shadowSide===undefined||x.shadowSide===null) x.shadowSide=THREE.FrontSide; });
+        const n=(o.name||'').toLowerCase();
+        o.geometry.computeBoundingBox();
+        if(/^wall/.test(n) || inTaggedBox(o.geometry.boundingBox,wallBoxes)) walls.push(o);
+        arr.forEach(mm=>{ if(mm.color && mm.color.getHex()===0xffffff && /ceil/.test(n)) ceilings.push(o);});
+        // 벽 윗면 회색 박스(2.2m 위, 방 크기만한 슬래브) 감지
+        o.geometry.computeBoundingBox();
+        const b=o.geometry.boundingBox;
+        if(b.min.y>=235 && (b.max.x-b.min.x)>500 && (b.max.z-b.min.z)>800) ceilings.push(o);
+      });
+      scene.add(obj); current=obj; currentId=id;
+      walls.forEach(o=>o.visible=document.getElementById('walls').checked);
+      ceilings.forEach(o=>o.visible=false);   // 천장은 항상 뚫어 둠
+      ld.style.display='none'; dirty=true;
+      if(!keepView) setView('iso');
+      sel.value=id; history.replaceState(null,'','#'+id);
+      document.title='연구실 3D 뷰어 ('+id+')';
+    },undefined,()=>{ ld.textContent='불러오기 실패: '+id; });
+  },undefined,()=>{ ld.textContent='불러오기 실패: '+id; });
+}
+
+const sel=document.getElementById('ver');
+function step(d){ const i=versions.findIndex(v=>v.id===currentId); const j=Math.min(versions.length-1,Math.max(0,i+d)); if(j!==i) loadVersion(versions[j].id,true); }
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+sel.onchange=()=>loadVersion(sel.value,true);
+fetch('./model/manifest.json').then(r=>r.json()).then(list=>{
+  versions=list;
+  sel.innerHTML=list.map(v=>`<option value="${v.id}">${v.label}</option>`).join('');
+  const want=location.hash.slice(1);
+  loadVersion(list.some(v=>v.id===want)?want:list[list.length-1].id,false);
+});
+
+document.querySelectorAll('#ui button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+document.getElementById('walls').onchange=e=>{walls.forEach(o=>o.visible=e.target.checked);dirty=true;};
+document.getElementById('hq').onchange=e=>{hq=e.target.checked;sun.castShadow=hq;dirty=true;};
+
+window.__dbg={camera,controls,sao,sun,renderer,scene,mark:()=>dirty=true};
+const keys={};
+// 한글 입력 상태에서도 동작하도록 물리 키(e.code) 기준으로 처리
+const MAP={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyQ:'q',KeyE:'e',ShiftLeft:'shift',ShiftRight:'shift'};
+addEventListener('keydown',e=>{if(e.code==='ArrowLeft'){step(-1);return;} if(e.code==='ArrowRight'){step(1);return;}
+  const k=MAP[e.code];if(k){keys[k]=true;e.preventDefault();}});
+addEventListener('keyup',e=>{const k=MAP[e.code];if(k)keys[k]=false;});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true;}
+addEventListener('resize',resize); resize();
+
+const fwd=new THREE.Vector3(),right=new THREE.Vector3(),mv=new THREE.Vector3();
+function loop(){
+  requestAnimationFrame(loop);
+  const s=(keys.shift?6:3);
+  mv.set(0,0,0);
+  camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
+  right.crossVectors(fwd,camera.up).normalize();
+  if(keys.w)mv.addScaledVector(fwd,s); if(keys.s)mv.addScaledVector(fwd,-s);
+  if(keys.d)mv.addScaledVector(right,s); if(keys.a)mv.addScaledVector(right,-s);
+  if(keys.e)mv.y+=s; if(keys.q)mv.y-=s;
+  if(mv.lengthSq()){camera.position.add(mv);controls.target.add(mv);}
+  const moved=controls.update()||mv.lengthSq()>0;
+  if(moved||dirty){dirty=false; if(hq)composer.render(); else renderer.render(scene,camera);}
+}
+loop();
+</script>
+</body>
+</html>
