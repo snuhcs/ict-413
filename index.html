@@ -30,6 +30,7 @@
   <button data-v="door">문 쪽에서</button><button data-v="window">창가에서</button>
   <button data-v="eye">눈높이</button>
   <label><input type="checkbox" id="walls" checked autocomplete="off"> 벽 보기 (칠판·벽 윗부분 회색 띠 포함)</label>
+  <label><input type="checkbox" id="pivot" checked autocomplete="off"> 회전 기준점 표시</label>
   <label><input type="checkbox" id="hq" checked autocomplete="off"> 고화질 (그림자·음영·안티앨리어싱)</label>
   <div id="hint">왼쪽 드래그: 회전 · 오른쪽 드래그/Shift+드래그: 이동 · 휠: 확대/축소<br>키보드: W A S D 이동, Q E 상하 · ← → 이전/다음 버전</div>
 </div>
@@ -83,6 +84,48 @@ composer.addPass(sao);
 composer.addPass(new OutputPass());
 let hq=true, dirty=true;
 sun.castShadow=true;
+
+// --- 회전 기준점 표시: OrbitControls.target (회전·확대/축소의 중심) ---
+// 은은한 발광 점 + 바닥 링 + 점선. 조작 중에는 선명하게, 가만히 두면 흐려진다.
+const ACC='76,141,255';
+function tex(draw){const c=document.createElement('canvas');c.width=c.height=128;draw(c.getContext('2d'),128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+const glowTex=tex((g,n)=>{
+  const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(0.16,'rgba(255,255,255,1)');
+  r.addColorStop(0.2,`rgba(${ACC},0.95)`);r.addColorStop(0.34,`rgba(${ACC},0.35)`);r.addColorStop(1,`rgba(${ACC},0)`);
+  g.fillStyle=r;g.fillRect(0,0,n,n);
+});
+const ringTex=tex((g,n)=>{
+  const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
+  r.addColorStop(0,`rgba(${ACC},0.28)`);r.addColorStop(0.7,`rgba(${ACC},0.10)`);r.addColorStop(1,`rgba(${ACC},0)`);
+  g.fillStyle=r;g.beginPath();g.arc(n/2,n/2,n/2,0,7);g.fill();
+  g.strokeStyle=`rgba(${ACC},0.95)`;g.lineWidth=3;g.beginPath();g.arc(n/2,n/2,n*0.36,0,7);g.stroke();
+  g.strokeStyle='rgba(255,255,255,0.9)';g.lineWidth=1.5;g.beginPath();g.arc(n/2,n/2,n*0.36,0,7);g.stroke();
+});
+const base={transparent:true,depthTest:false,depthWrite:false,toneMapped:false};
+const pDot=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,...base}));
+const pFloor=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:ringTex,...base}));
+pFloor.rotation.x=-Math.PI/2;
+const pLineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,1,0)]);
+const pLine=new THREE.Line(pLineGeo,new THREE.LineDashedMaterial({color:0x4c8dff,dashSize:5,gapSize:4,...base}));
+for(const o of [pDot,pFloor,pLine]){o.renderOrder=999;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;scene.add(o);}
+let showPivot=true, pAct=1, pTarget=1, pIdleT=0;
+const bump=()=>{pTarget=1;pIdleT=performance.now();};
+controls.addEventListener('start',bump); controls.addEventListener('change',bump);
+function updatePivot(){
+  if(pTarget===1 && performance.now()-pIdleT>1200) pTarget=0.5;   // 조작 후 1.2초 지나면 흐려짐
+  if(Math.abs(pAct-pTarget)>0.01){pAct+=(pTarget-pAct)*0.12;dirty=true;} else pAct=pTarget;
+  const t=controls.target, d=camera.position.distanceTo(t), k=Math.max(d*0.075,8);
+  pDot.visible=pLine.visible=pFloor.visible=showPivot;
+  pDot.position.copy(t); pDot.scale.setScalar(k);
+  pFloor.position.set(t.x,0.6,t.z); pFloor.scale.setScalar(k*2.2);
+  pDot.material.opacity=0.7+0.3*pAct;
+  pFloor.material.opacity=0.6+0.4*pAct;
+  pLine.material.opacity=0.3+0.4*pAct;
+  pLine.material.dashSize=k*0.12; pLine.material.gapSize=k*0.09;
+  const a=pLineGeo.attributes.position; a.setXYZ(0,t.x,0.6,t.z); a.setXYZ(1,t.x,t.y,t.z); a.needsUpdate=true;
+  pLine.computeLineDistances();
+}
 
 const C={x:330,z:500};
 const views={
@@ -181,6 +224,7 @@ fetch('./model/manifest.json').then(r=>r.json()).then(list=>{
 
 document.querySelectorAll('#ui button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 document.getElementById('walls').onchange=e=>{walls.forEach(o=>o.visible=e.target.checked);dirty=true;};
+document.getElementById('pivot').onchange=e=>{showPivot=e.target.checked;dirty=true;};
 document.getElementById('hq').onchange=e=>{hq=e.target.checked;sun.castShadow=hq;dirty=true;};
 
 window.__dbg={camera,controls,sao,sun,renderer,scene,mark:()=>dirty=true};
@@ -207,6 +251,7 @@ function loop(){
   if(keys.e)mv.y+=s; if(keys.q)mv.y-=s;
   if(mv.lengthSq()){camera.position.add(mv);controls.target.add(mv);}
   const moved=controls.update()||mv.lengthSq()>0;
+  updatePivot();
   if(moved||dirty){dirty=false; if(hq)composer.render(); else renderer.render(scene,camera);}
 }
 loop();
