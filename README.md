@@ -3,7 +3,7 @@
 연구실 배치안을 브라우저에서 돌려 볼 수 있는 3D 뷰어입니다.
 GitHub Pages: https://snuhcs.github.io/ict-413/
 
-- `index.html` — three.js 뷰어 (버전 선택 ◀ ▶ / ← →, 주소 끝 `#lab-v5` 처럼 버전 지정)
+- `index.html` — three.js 뷰어 (버전 선택 ◀ ▶ / ← →, 주소 끝 `#lab-v5` 처럼 버전 지정, 🚶 걸어 다니기: 1인칭 WASD·마우스, 창밖 산 풍경)
 - `lab-v<N>.sh3d` — Sweet Home 3D 원본 (v1: 기존 최종안, v2: 교수님 피드백 반영안, v3: v2 + 문 앞 수납장 줄·입구 소파, v4·v5: v2·v3 에서 큰 책상 2개를 ㄱ자 책상으로)
 - `model/<버전>/` — 뷰어용 OBJ/MTL + `tags.json`, `model/manifest.json` 에 등록된 버전이 목록에 나옴
 - `sh3d_to_obj.py` — `.sh3d` → 뷰어용 모델 변환 (Sweet Home 3D 없이 Python만으로)
