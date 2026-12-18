@@ -2,5 +2,9 @@
  {
   "id": "lab-v1",
   "label": "v1"
+ },
+ {
+  "id": "lab-v2",
+  "label": "v2"
  }
 ]

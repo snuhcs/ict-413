@@ -1,8 +1,24 @@
 # ICT-413 연구실 3D 뷰어
 
-연구실 배치안(v1)을 브라우저에서 돌려 볼 수 있는 3D 뷰어입니다.
+연구실 배치안을 브라우저에서 돌려 볼 수 있는 3D 뷰어입니다.
 GitHub Pages: https://snuhcs.github.io/ict-413/
 
-- `index.html` — three.js 뷰어 (버전 선택 ◀ ▶ / ← →, 주소 끝 `#lab-v1` 처럼 버전 지정)
-- `model/<버전>/` — Sweet Home 3D에서 내보낸 OBJ/MTL + `tags.json`
-- `build_models.py` — `.sh3d` → 모델 변환 (로컬 Sweet Home 3D MCP 필요)
+- `index.html` — three.js 뷰어 (버전 선택 ◀ ▶ / ← →, 주소 끝 `#lab-v2` 처럼 버전 지정)
+- `lab-v<N>.sh3d` — Sweet Home 3D 원본 (v1: 기존 최종안, v2: 교수님 피드백 반영안)
+- `model/<버전>/` — 뷰어용 OBJ/MTL + `tags.json`, `model/manifest.json` 에 등록된 버전이 목록에 나옴
+- `sh3d_to_obj.py` — `.sh3d` → 뷰어용 모델 변환 (Sweet Home 3D 없이 Python만으로)
+- `build_models.py` — `.sh3d` → 모델 변환 (로컬 Sweet Home 3D MCP 필요, 옛 방식)
+
+## 새 배치안 추가
+
+1. Sweet Home 3D 에서 `lab-v1.sh3d` 등을 열어 고친 뒤 `lab-v3.sh3d` 처럼 새 이름으로 저장
+2. 모델 변환 (벽·문·창문은 기존 v1 모델에서 그대로 가져오고, 가구만 새로 만든다)
+
+   ```
+   python sh3d_to_obj.py lab-v3.sh3d model/lab-v1/export.obj model/lab-v3
+   ```
+
+3. `model/manifest.json` 에 `{"id": "lab-v3", "label": "v3"}` 추가
+4. 로컬 확인: `python -m http.server 8413` 후 http://localhost:8413/#lab-v3
+
+벽·문·창문 위치를 바꾼 경우에는 Sweet Home 3D 의 "3D 보기 → OBJ 형식으로 내보내기"로 직접 내보내야 합니다.
