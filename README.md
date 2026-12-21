@@ -5,6 +5,7 @@ GitHub Pages: https://snuhcs.github.io/ict-413/
 
 - `index.html` — three.js 뷰어 (버전 선택 ◀ ▶ / ← →, 주소 끝 `#lab-v5` 처럼 버전 지정, 🚶 걸어 다니기: 1인칭 WASD·마우스, 창밖 산 풍경)
 - `lab-v<N>.sh3d` — Sweet Home 3D 원본 (v1: 기존 최종안, v2: 교수님 피드백 반영안, v3: v2 + 문 앞 수납장 줄·입구 소파, v4·v5: v2·v3 에서 큰 책상 2개를 ㄱ자 책상으로)
+- 휴대폰 서버 보관용 랙(서랍장 `휴대폰 서버 랙 (서랍+선반)`, 120×40.4×180 cm, 수납장B와 같은 모델)을 각 도면에 1개씩 추가: v1 우측 벽 수납장A 북쪽, v2·v4 아래쪽 벽 수납장 줄 왼쪽 끝(줄과 같은 방향; 수납장A·B·냉장고·미닫이 수납장은 오른쪽으로 120 cm 이동해 출입문 테두리와 34.5 cm 여유), v3·v5 우측 벽 수납장A 앞쪽(ㄴ자; 휴지통 35 cm 아래로 이동)
 - `model/<버전>/` — 뷰어용 OBJ/MTL + `tags.json`, `model/manifest.json` 에 등록된 버전이 목록에 나옴
 - `sh3d_to_obj.py` — `.sh3d` → 뷰어용 모델 변환 (Sweet Home 3D 없이 Python만으로)
 - `build_models.py` — `.sh3d` → 모델 변환 (로컬 Sweet Home 3D MCP 필요, 옛 방식)
