@@ -198,7 +198,7 @@ function setLabelData(list){
   labelsEl.innerHTML='';
   labelItems=(list||[]).map(item=>{
     const el=document.createElement('div');
-    el.className='furn-label'+(item.accent?' accent':'');
+    el.className='furn-label'+(false?' accent':'');
     el.textContent=item.name;
     if(item.fullName && item.fullName!==item.name) el.title=item.fullName;
     labelsEl.appendChild(el);
