@@ -17,6 +17,9 @@
   #walkHud .dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
   #walkHud .msg{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;padding:7px 14px;border-radius:8px;font-size:13px;white-space:nowrap}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(223,230,238,.7);font-size:18px;color:#444}
+  #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+  .furn-label{position:absolute;left:0;top:0;transform:translate(-50%,-100%);padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.9);color:#1f2937;border:1px solid rgba(15,23,42,.18);box-shadow:0 1px 4px rgba(0,0,0,.18);font-size:11px;font-weight:600;line-height:1.25;white-space:nowrap;will-change:transform}
+  .furn-label.accent{background:#1d4ed8;color:#fff;border-color:#1e40af;font-weight:700}
 </style>
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
@@ -24,6 +27,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="labels"></div>
 <div id="walkHud"><div class="dot"></div><div class="msg" id="walkMsg"></div></div>
 <div id="loading" style="display:flex">모델 불러오는 중…</div>
 <div id="ui">
@@ -36,6 +40,7 @@
   <button data-v="eye">눈높이</button>
   <button id="walkBtn" title="1인칭으로 방 안을 걸어 다녀요">🚶 걸어 다니기</button>
   <label><input type="checkbox" id="walls" checked autocomplete="off"> 벽 보기 (칠판·벽 윗부분 회색 띠 포함)</label>
+  <label><input type="checkbox" id="showLabels" checked autocomplete="off"> 가구 이름 표시</label>
   <label><input type="checkbox" id="pivot" checked autocomplete="off"> 회전 기준점 표시</label>
   <label><input type="checkbox" id="hq" checked autocomplete="off"> 고화질 (그림자·음영·안티앨리어싱)</label>
   <label><input type="checkbox" id="bgm" checked autocomplete="off"> 배경음악 (반복 재생)</label>
@@ -186,6 +191,36 @@ function setView(n){const v=views[n];camera.position.set(...v.p);controls.target
 
 let solids=[];   // 걸어 다니기 충돌 검사 대상 (천장 슬래브 제외 전부)
 let walls=[],ceilings=[],current=null,currentId=null,loadSeq=0,versions=[];
+let labelItems=[], showLabels=true;
+const labelsEl=document.getElementById('labels');
+const _tmpV=new THREE.Vector3();
+function setLabelData(list){
+  labelsEl.innerHTML='';
+  labelItems=(list||[]).map(item=>{
+    const el=document.createElement('div');
+    el.className='furn-label'+(item.accent?' accent':'');
+    el.textContent=item.name;
+    if(item.fullName && item.fullName!==item.name) el.title=item.fullName;
+    labelsEl.appendChild(el);
+    return {el, pos:new THREE.Vector3(item.x, item.y, item.z)};
+  });
+  updateLabels();
+}
+function updateLabels(){
+  if(!showLabels || walk || !labelItems.length){ labelsEl.style.display='none'; return; }
+  labelsEl.style.display='block';
+  const w=innerWidth, h=innerHeight;
+  for(const it of labelItems){
+    _tmpV.copy(it.pos).project(camera);
+    if(_tmpV.z>1 || _tmpV.z<-1 || Math.abs(_tmpV.x)>1.08 || Math.abs(_tmpV.y)>1.08){
+      it.el.style.display='none'; continue;
+    }
+    const sx=(_tmpV.x*0.5+0.5)*w;
+    const sy=(-_tmpV.y*0.5+0.5)*h;
+    it.el.style.display='block';
+    it.el.style.transform=`translate(-50%,-100%) translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+  }
+}
 
 function disposeObj(obj){
   scene.remove(obj);
@@ -233,6 +268,7 @@ function loadVersion(id,keepView){
       const tags=await tagsP; const wallBoxes=tags.wall||[];
       if(seq!==loadSeq){disposeObj(obj);return;}   // 그 사이 다른 버전을 골랐으면 버림
       if(current) disposeObj(current);
+      setLabelData(tags.labels||[]);
       walls=[];ceilings=[];
       obj.traverse(o=>{
         if(!o.isMesh) return;
@@ -276,6 +312,7 @@ fetch('./model/manifest.json').then(r=>r.json()).then(list=>{
 
 document.querySelectorAll('#ui button[data-v]').forEach(b=>b.onclick=()=>{ if(walk) exitWalk(false); setView(b.dataset.v); });
 document.getElementById('walls').onchange=e=>{walls.forEach(o=>o.visible=e.target.checked);dirty=true;};
+document.getElementById('showLabels').onchange=e=>{showLabels=e.target.checked;updateLabels();dirty=true;};
 document.getElementById('pivot').onchange=e=>{showPivot=e.target.checked;dirty=true;};
 document.getElementById('hq').onchange=e=>{hq=e.target.checked;sun.castShadow=hq;dirty=true;};
 
@@ -385,7 +422,7 @@ function loop(){
   const dt=Math.min(clock.getDelta(),0.05);
   updateScenery();
   if(walk){
-    const moved=walkStep(dt); pDot.visible=false;
+    const moved=walkStep(dt); pDot.visible=false; updateLabels();
     if(moved||dirty){dirty=false; if(hq)composer.render(); else renderer.render(scene,camera);}
     return;
   }
@@ -398,7 +435,7 @@ function loop(){
   if(keys.e)mv.y+=s; if(keys.q)mv.y-=s;
   if(mv.lengthSq()){camera.position.add(mv);controls.target.add(mv);}
   const moved=controls.update()||mv.lengthSq()>0;
-  updatePivot();
+  updatePivot(); updateLabels();
   if(moved||dirty){dirty=false; if(hq)composer.render(); else renderer.render(scene,camera);}
 }
 loop();
